@@ -4,6 +4,100 @@ const { getDatasetDir, sanitizeDeviceId } = require('../utils/helpers');
 const { getOrCreateDeviceVerCredentials } = require('../services/verAuthService');
 
 const deviceSyncStates = new Map();
+const deviceLastSeen = new Map();
+const MAX_CONNECTION_HISTORY = 25;
+
+const getLastSeenFilePath = (deviceId) => {
+  const safeId = sanitizeDeviceId(deviceId);
+  return path.join(getDatasetDir(), 'devices', safeId, 'last_seen.json');
+};
+
+const getConnectionHistoryFilePath = (deviceId) => {
+  const safeId = sanitizeDeviceId(deviceId);
+  return path.join(getDatasetDir(), 'devices', safeId, 'connection_history.json');
+};
+
+const getConnectionHistory = (deviceId) => {
+  if (!deviceId) return [];
+  const safeId = sanitizeDeviceId(deviceId);
+  try {
+    const filePath = getConnectionHistoryFilePath(safeId);
+    if (fs.existsSync(filePath)) {
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      if (Array.isArray(parsed)) {
+        return parsed.slice(0, MAX_CONNECTION_HISTORY);
+      }
+    }
+  } catch (e) {}
+  return [];
+};
+
+const recordConnectionEvent = (deviceId, type, ts = Date.now()) => {
+  if (!deviceId) return [];
+  const safeId = sanitizeDeviceId(deviceId);
+  const history = getConnectionHistory(safeId);
+  history.unshift({ type, timestamp: ts });
+  const trimmed = history.slice(0, MAX_CONNECTION_HISTORY);
+  try {
+    const filePath = getConnectionHistoryFilePath(safeId);
+    const dir = path.dirname(filePath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(filePath, JSON.stringify(trimmed, null, 2), 'utf8');
+  } catch (e) {}
+  return trimmed;
+};
+
+const updateDeviceLastSeen = (deviceId, ts = Date.now()) => {
+  if (!deviceId) return null;
+  const safeId = sanitizeDeviceId(deviceId);
+  deviceLastSeen.set(safeId, ts);
+  try {
+    const filePath = getLastSeenFilePath(safeId);
+    const dir = path.dirname(filePath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(filePath, JSON.stringify({ deviceId: safeId, lastSeen: ts }), 'utf8');
+  } catch (e) {}
+  return ts;
+};
+
+const getDeviceLastSeen = (deviceId) => {
+  if (!deviceId) return null;
+  const safeId = sanitizeDeviceId(deviceId);
+  if (deviceLastSeen.has(safeId)) {
+    return deviceLastSeen.get(safeId);
+  }
+  try {
+    const filePath = getLastSeenFilePath(safeId);
+    if (fs.existsSync(filePath)) {
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      if (parsed && parsed.lastSeen) {
+        deviceLastSeen.set(safeId, parsed.lastSeen);
+        return parsed.lastSeen;
+      }
+    }
+    // Fallback a ultima modificacion de dataset o file_index
+    const candidates = [
+      path.join(getDatasetDir(), 'devices', `dataset_${safeId}.json`),
+      path.join(getDatasetDir(), 'devices', safeId, 'file_index.json')
+    ];
+    let latest = null;
+    for (const c of candidates) {
+      if (fs.existsSync(c)) {
+        const m = fs.statSync(c).mtimeMs;
+        if (!latest || m > latest) latest = m;
+      }
+    }
+    if (latest) {
+      deviceLastSeen.set(safeId, latest);
+      return latest;
+    }
+  } catch (e) {}
+  return null;
+};
 
 const getDeviceSyncState = (deviceId) => {
   if (!deviceId) return null;
@@ -39,7 +133,12 @@ const setupDeviceSyncSocket = (io, app) => {
       // Al conectar cliente web, notificarle el estado actual del dispositivo móvil
       const mobileRoom = deviceSyncNamespace.adapter.rooms.get(`device:${deviceId}`);
       const isMobileOnline = Boolean(mobileRoom && mobileRoom.size > 0);
-      socket.emit('device:presence', { online: isMobileOnline, deviceId });
+      socket.emit('device:presence', {
+        online: isMobileOnline,
+        deviceId,
+        lastSeen: getDeviceLastSeen(deviceId),
+        history: getConnectionHistory(deviceId)
+      });
 
       const cachedState = deviceSyncStates.get(deviceId);
       if (cachedState) {
@@ -51,7 +150,14 @@ const setupDeviceSyncSocket = (io, app) => {
       console.log(`[DEVICE_SYNC] Mobile device connected to room ${room} (Socket: ${socket.id})`);
 
       // Notificar presencia activa a la sala web
-      deviceSyncNamespace.to(`web:device:${deviceId}`).emit('device:presence', { online: true, deviceId });
+      const connectedAt = updateDeviceLastSeen(deviceId);
+      const history = recordConnectionEvent(deviceId, 'connected', connectedAt);
+      deviceSyncNamespace.to(`web:device:${deviceId}`).emit('device:presence', {
+        online: true,
+        deviceId,
+        lastSeen: connectedAt,
+        history
+      });
 
       // Asegurar o autogenerar credenciales para el módulo /expl/ver vinculadas a este teléfono
       try {
@@ -113,10 +219,17 @@ const setupDeviceSyncSocket = (io, app) => {
       if (!socket.isWeb) {
         const remainingSockets = deviceSyncNamespace.adapter.rooms.get(`device:${deviceId}`);
         if (!remainingSockets || remainingSockets.size === 0) {
-          deviceSyncNamespace.to(`web:device:${deviceId}`).emit('device:presence', { online: false, deviceId });
+          const disconnectedAt = updateDeviceLastSeen(deviceId);
+          const history = recordConnectionEvent(deviceId, 'disconnected', disconnectedAt);
+          deviceSyncNamespace.to(`web:device:${deviceId}`).emit('device:presence', {
+            online: false,
+            deviceId,
+            lastSeen: disconnectedAt,
+            history
+          });
           const prev = deviceSyncStates.get(deviceId);
           if (prev) {
-            const offlineState = { ...prev, online: false, networkType: 'offline', updatedAt: Date.now() };
+            const offlineState = { ...prev, online: false, networkType: 'offline', updatedAt: disconnectedAt };
             deviceSyncStates.set(deviceId, offlineState);
             deviceSyncNamespace.to(`web:device:${deviceId}`).emit('device:sync_state', offlineState);
           }

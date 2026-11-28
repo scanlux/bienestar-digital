@@ -42,7 +42,11 @@ router.post('/api/telemetry/dataset', (req, res) => {
     const targetFilePath = path.join(targetDir, 'dataset_lenguaje_humano.json');
     const headerDeviceId = req.headers['x-device-id'];
     const rawDeviceId = device_id || headerDeviceId || 'unknown_device';
-    const safeDeviceId = sanitizeDeviceId(rawDeviceId);
+    const sanitizedId = sanitizeDeviceId(rawDeviceId);
+    const DEVICE_ID_ALIASES = {
+      motorola_moto_g84_5g_7347c0525e272394: 'motorola_moto_g84_5g_24952472449c5cc0'
+    };
+    const safeDeviceId = DEVICE_ID_ALIASES[sanitizedId] || sanitizedId;
     const deviceFilePath = path.join(devicesDir, `dataset_${safeDeviceId}.json`);
 
     const sampleObjects = [];

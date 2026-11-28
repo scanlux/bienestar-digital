@@ -30,6 +30,7 @@ ${styles}
 <body>
   <div class="navbar-fixed">
     <a href="/expl/logout" id="presenceLogoutBtn" class="btn-status-logout offline" title="Estado del Dispositivo (Clic para Salir)"><span class="status-dot"></span><span id="presenceStatusText">Offline</span></a>
+    <button type="button" id="btnConnectionHistory" class="btn-conn-history" onclick="openConnectionHistoryModal()" title="Ver historial de conexiones y desconexiones" style="display:none;">Historial</button>
     <div class="nav-breadcrumbs">
       ${topNavBreadcrumbsHtml}
     </div>
@@ -92,6 +93,21 @@ ${styles}
         </div>
       </div>
       <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="connectionHistoryModal" onclick="if(event.target === this) closeConnectionHistoryModal()">
+    <div class="modal-card" style="max-width:520px; width:92%;">
+      <div class="modal-header">
+        <div class="bottom-sheet-handle"></div>
+        <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+          <div class="modal-title">Registro de Conexiones</div>
+          <button type="button" class="modal-close" onclick="closeConnectionHistoryModal()">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" id="connectionHistoryList" style="max-height:65vh; overflow-y:auto;">
+        <div style="color:#9ca3af; font-size:0.88rem; text-align:center; padding:18px;">Sin registros de conexion recientes.</div>
+      </div>
     </div>
   </div>
 

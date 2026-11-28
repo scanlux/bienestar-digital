@@ -4,6 +4,51 @@
 function getClientSocketScript({ deviceId }) {
   return `
     ${deviceId ? `
+      window.__connectionHistory = [];
+      (function() {
+        const histBtn = document.getElementById('btnConnectionHistory');
+        if (histBtn) histBtn.style.display = 'inline-flex';
+      })();
+
+      function renderConnectionHistory(list) {
+        const container = document.getElementById('connectionHistoryList');
+        if (!container) return;
+        const items = Array.isArray(list) ? list : [];
+        if (items.length === 0) {
+          container.innerHTML = '<div style="color:#9ca3af; font-size:0.88rem; text-align:center; padding:18px;">Sin registros de conexion recientes para este dispositivo.</div>';
+          return;
+        }
+        container.innerHTML = items.map(function(ev) {
+          const isConn = ev && ev.type === 'connected';
+          const badgeCls = isConn ? 'connected' : 'disconnected';
+          const label = isConn ? 'Conectado' : 'Desconectado';
+          let timeText = '-';
+          if (ev && ev.timestamp) {
+            try {
+              timeText = new Date(ev.timestamp).toLocaleString('es-CO', {
+                year: 'numeric', month: '2-digit', day: '2-digit',
+                hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true
+              });
+            } catch (e) {}
+          }
+          return '<div class="conn-history-item">' +
+            '<span class="conn-badge ' + badgeCls + '">' + label + '</span>' +
+            '<span class="conn-time">' + timeText + '</span>' +
+          '</div>';
+        }).join('');
+      }
+
+      function openConnectionHistoryModal() {
+        renderConnectionHistory(window.__connectionHistory);
+        const modal = document.getElementById('connectionHistoryModal');
+        if (modal) modal.classList.add('active');
+      }
+
+      function closeConnectionHistoryModal() {
+        const modal = document.getElementById('connectionHistoryModal');
+        if (modal) modal.classList.remove('active');
+      }
+
       if (typeof io !== 'undefined') {
         try {
           const syncSocket = io('/device-sync', {
@@ -30,6 +75,14 @@ function getClientSocketScript({ deviceId }) {
               } else {
                 btn.className = 'btn-status-logout offline';
                 txt.textContent = 'Offline';
+              }
+            }
+
+            if (data && Array.isArray(data.history)) {
+              window.__connectionHistory = data.history;
+              const histModal = document.getElementById('connectionHistoryModal');
+              if (histModal && histModal.classList.contains('active')) {
+                renderConnectionHistory(window.__connectionHistory);
               }
             }
 

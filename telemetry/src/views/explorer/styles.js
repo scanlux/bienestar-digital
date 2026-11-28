@@ -23,6 +23,14 @@ function getExplorerStyles() {
     .btn-status-logout.online .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; box-shadow: 0 0 8px #10b981; animation: pulseDot 2s infinite; }
     @keyframes pulseDot { 0% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(1.2); } 100% { opacity: 1; transform: scale(1); } }
     .btn-status-logout:hover { opacity: 0.85; transform: translateY(-1px); }
+    .btn-conn-history { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; background: rgba(56, 189, 248, 0.12); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); cursor: pointer; flex-shrink: 0; margin-right: 12px; transition: all 0.2s; }
+    .btn-conn-history:hover { background: rgba(56, 189, 248, 0.22); transform: translateY(-1px); }
+    .conn-history-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid #1f2937; gap: 12px; }
+    .conn-history-item:last-child { border-bottom: none; }
+    .conn-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 12px; font-size: 0.78rem; font-weight: 700; }
+    .conn-badge.connected { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .conn-badge.disconnected { background: rgba(239, 68, 68, 0.12); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .conn-time { color: #d1d5db; font-size: 0.82rem; font-family: monospace; white-space: nowrap; }
     
     .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; border-bottom: 1px solid #1f2937; padding-bottom: 20px; flex-wrap: wrap; gap: 16px; margin-top: 10px; }
     .header-title { font-size: 1.5rem; font-weight: 800; color: #ffffff; display: flex; align-items: center; gap: 12px; letter-spacing: -0.025em; }
