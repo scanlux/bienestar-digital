@@ -240,9 +240,10 @@ router.get('/api/telemetry/pending-downloads', (req, res) => {
     requested_files: requestedList,
     totalPending: normalAll.length,
     totalPendingLarge: largeAll.length,
-    auto_sync_folders: autoSyncFolders,
+    // En modo Server-Driven, las colas ordenadas cronologicamente reemplazan auto_sync_folders
+    auto_sync_folders: [],
     sync_rules: {
-      enabled_paths: autoSyncFolders,
+      enabled_paths: [],
       scan_interval_minutes: 20,
       file_extensions: []
     }

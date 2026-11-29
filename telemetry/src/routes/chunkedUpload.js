@@ -87,7 +87,11 @@ router.post('/api/telemetry/upload-init', (req, res) => {
     });
   }
 
-  // 2. Deduplicacion de sesiones simultaneas para el mismo archivo dentro de una ventana de 1 minuto
+  const resolvedLane = lane || (Number(fileSize) > 100 * 1024 * 1024 ? 'large' : 'normal');
+
+  // 2. Deduplicacion de sesiones simultaneas (ventana de 1 minuto):
+  //    - Nunca permitir 2 sesiones activas para el mismo archivo
+  //    - En Carril 2 ('large'), garantizar estrictamente 1 solo archivo pesado activo a la vez por dispositivo
   const sessions = readSessions();
   const now = Date.now();
   const DEDUP_WINDOW_MS = 60 * 1000;
@@ -95,15 +99,15 @@ router.post('/api/telemetry/upload-init', (req, res) => {
     (s) =>
       s &&
       s.deviceId === safeId &&
-      s.filePath === targetFilePath &&
       s.status === 'in_progress' &&
       s.updatedAt &&
-      now - s.updatedAt < DEDUP_WINDOW_MS
+      now - s.updatedAt < DEDUP_WINDOW_MS &&
+      (s.filePath === targetFilePath || (resolvedLane === 'large' && s.lane === 'large'))
   );
   if (existingActive) {
-    console.log(`[CHUNK_UPLOAD] Rejected duplicate upload-init for ${safeId} (${targetFilePath}); active session ${existingActive.uploadId}`);
+    console.log(`[CHUNK_UPLOAD] Rejected concurrent/duplicate upload-init for ${safeId} (${targetFilePath}, lane=${resolvedLane}); active session ${existingActive.uploadId} (${existingActive.filename})`);
     return res.status(409).json({
-      error: 'Ya existe una sesion activa reciente para este archivo.',
+      error: 'Ya existe una sesion activa reciente en este carril/archivo.',
       activeUploadId: existingActive.uploadId
     });
   }
@@ -111,8 +115,6 @@ router.post('/api/telemetry/upload-init', (req, res) => {
   const uploadId = crypto.randomUUID();
   const sessionDir = path.join(getChunkStorageDir(), uploadId);
   fs.mkdirSync(sessionDir, { recursive: true });
-
-  const resolvedLane = lane || (Number(fileSize) > 100 * 1024 * 1024 ? 'large' : 'normal');
 
   sessions[uploadId] = {
     uploadId,
