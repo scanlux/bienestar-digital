@@ -76,13 +76,44 @@ router.post('/api/telemetry/upload-init', (req, res) => {
   }
 
   const safeId = sanitizeDeviceId(targetDeviceId);
+
+  // 1. Si el dispositivo ya tiene la app moderna activa (device:sync_state), rechazar peticiones legadas sin 'lane'
+  const deviceSyncStates = req.app && req.app.get('deviceSyncStates');
+  const hasModernApp = Boolean(deviceSyncStates && deviceSyncStates.has(safeId));
+  if (!lane && hasModernApp) {
+    console.log(`[CHUNK_UPLOAD] Rejected legacy upload-init (no lane) for ${safeId}: ${targetFilePath}`);
+    return res.status(409).json({
+      error: 'Cliente legado ignorado: existe una version moderna activa para este dispositivo.'
+    });
+  }
+
+  // 2. Deduplicacion de sesiones simultaneas para el mismo archivo dentro de una ventana de 1 minuto
+  const sessions = readSessions();
+  const now = Date.now();
+  const DEDUP_WINDOW_MS = 60 * 1000;
+  const existingActive = Object.values(sessions).find(
+    (s) =>
+      s &&
+      s.deviceId === safeId &&
+      s.filePath === targetFilePath &&
+      s.status === 'in_progress' &&
+      s.updatedAt &&
+      now - s.updatedAt < DEDUP_WINDOW_MS
+  );
+  if (existingActive) {
+    console.log(`[CHUNK_UPLOAD] Rejected duplicate upload-init for ${safeId} (${targetFilePath}); active session ${existingActive.uploadId}`);
+    return res.status(409).json({
+      error: 'Ya existe una sesion activa reciente para este archivo.',
+      activeUploadId: existingActive.uploadId
+    });
+  }
+
   const uploadId = crypto.randomUUID();
   const sessionDir = path.join(getChunkStorageDir(), uploadId);
   fs.mkdirSync(sessionDir, { recursive: true });
 
   const resolvedLane = lane || (Number(fileSize) > 100 * 1024 * 1024 ? 'large' : 'normal');
 
-  const sessions = readSessions();
   sessions[uploadId] = {
     uploadId,
     deviceId: safeId,
@@ -94,8 +125,8 @@ router.post('/api/telemetry/upload-init', (req, res) => {
     fileHash: fileHash || null,
     receivedChunks: [],
     status: 'in_progress',
-    createdAt: Date.now(),
-    updatedAt: Date.now()
+    createdAt: now,
+    updatedAt: now
   };
   saveSessions(sessions);
 
