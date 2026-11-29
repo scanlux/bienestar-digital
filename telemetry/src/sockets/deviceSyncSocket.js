@@ -104,6 +104,33 @@ const getDeviceSyncState = (deviceId) => {
   return deviceSyncStates.get(sanitizeDeviceId(deviceId)) || null;
 };
 
+const LEGACY_SOCKET_GRACE_MS = 15000;
+
+const pruneLegacyMobileSockets = (deviceSyncNamespace, deviceId) => {
+  const roomName = `device:${deviceId}`;
+  const room = deviceSyncNamespace.adapter.rooms.get(roomName);
+  if (!room || room.size < 2) return;
+
+  const socketsInRoom = [];
+  let hasModernSocket = false;
+  for (const sid of room) {
+    const s = deviceSyncNamespace.sockets.get(sid);
+    if (s && !s.isWeb) {
+      socketsInRoom.push(s);
+      if (s.isModern) hasModernSocket = true;
+    }
+  }
+  if (!hasModernSocket || socketsInRoom.length < 2) return;
+
+  const now = Date.now();
+  for (const s of socketsInRoom) {
+    if (!s.isModern && s.connectedAt && now - s.connectedAt >= LEGACY_SOCKET_GRACE_MS) {
+      console.log(`[DEVICE_SYNC] Disconnecting legacy mobile socket ${s.id} for ${deviceId} (modern socket active)`);
+      s.disconnect(true);
+    }
+  }
+};
+
 const setupDeviceSyncSocket = (io, app) => {
   const deviceSyncNamespace = io.of('/device-sync');
   if (app) {
@@ -146,8 +173,19 @@ const setupDeviceSyncSocket = (io, app) => {
       }
     } else {
       const room = `device:${deviceId}`;
+      socket.connectedAt = Date.now();
+      socket.isModern = false;
       socket.join(room);
       console.log(`[DEVICE_SYNC] Mobile device connected to room ${room} (Socket: ${socket.id})`);
+
+      const roomAfterJoin = deviceSyncNamespace.adapter.rooms.get(room);
+      if (roomAfterJoin && roomAfterJoin.size > 1) {
+        setTimeout(() => {
+          try {
+            pruneLegacyMobileSockets(deviceSyncNamespace, deviceId);
+          } catch (e) {}
+        }, LEGACY_SOCKET_GRACE_MS + 500);
+      }
 
       // Notificar presencia activa a la sala web
       const connectedAt = updateDeviceLastSeen(deviceId);
@@ -201,6 +239,8 @@ const setupDeviceSyncSocket = (io, app) => {
       // Estado en tiempo real de red (WiFi/Datos), limite 40% y estado de Carril 1 / Carril 2
       socket.on('device:sync_state', (data) => {
         if (!data || typeof data !== 'object') return;
+        socket.isModern = true;
+        pruneLegacyMobileSockets(deviceSyncNamespace, deviceId);
         const prev = deviceSyncStates.get(deviceId) || {};
         const nextState = {
           ...prev,

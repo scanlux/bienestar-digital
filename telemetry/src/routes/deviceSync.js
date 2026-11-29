@@ -356,6 +356,18 @@ router.post('/api/telemetry/upload-file', syncMulter.single('file'), (req, res) 
   }
 
   const safeId = sanitizeDeviceId(deviceId);
+
+  // Si el dispositivo ya tiene la app moderna activa, rechazar subidas legadas sin 'lane'
+  const deviceSyncStates = req.app && req.app.get('deviceSyncStates');
+  const hasModernApp = Boolean(deviceSyncStates && deviceSyncStates.has(safeId));
+  if (hasModernApp && !req.body.lane) {
+    try { fs.unlinkSync(req.file.path); } catch (e) {}
+    console.log(`[DEVICE_SYNC] Rejected legacy upload-file (no lane) for ${safeId}: ${remotePath || req.file.originalname}`);
+    return res.status(409).json({
+      error: 'Cliente legado ignorado: existe una version moderna activa para este dispositivo.'
+    });
+  }
+
   const targetDir = getDatasetDir();
   const downloadsDir = path.join(targetDir, 'devices', safeId, 'downloads');
   if (!fs.existsSync(downloadsDir)) fs.mkdirSync(downloadsDir, { recursive: true });
