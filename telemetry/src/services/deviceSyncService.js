@@ -194,6 +194,8 @@ function getOrderedQueues(safeId, options = {}) {
     if (r.status !== 'PENDING' && r.status !== 'STANDBY') continue;
 
     const meta = metaMap.get(r.path);
+    // Si existe indice actualizado del telefono y el archivo ya no esta en el dispositivo, omitirlo para no atascar el carril
+    if (metaMap.size > 0 && !meta) continue;
     const sizeBytes = meta ? meta.sizeBytes : (Number(r.sizeBytes) || 0);
     const lastModified = meta ? meta.lastModified : (Number(r.lastModified) || 0);
 
