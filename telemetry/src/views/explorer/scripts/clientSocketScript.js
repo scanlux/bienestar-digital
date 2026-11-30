@@ -5,9 +5,84 @@ function getClientSocketScript({ deviceId }) {
   return `
     ${deviceId ? `
       window.__connectionHistory = [];
+      window.__lastKnownOnline = null;
+      window.__presenceAlertsEnabled = localStorage.getItem('expl_presence_alerts') === 'true';
+
+      function updatePresenceAlertsButton() {
+        const abtn = document.getElementById('btnPresenceAlerts');
+        if (!abtn) return;
+        abtn.style.display = 'inline-flex';
+        if (window.__presenceAlertsEnabled) {
+          abtn.textContent = 'Alertas: ON';
+          abtn.style.background = 'rgba(16, 185, 129, 0.15)';
+          abtn.style.color = '#34d399';
+          abtn.style.borderColor = 'rgba(16, 185, 129, 0.35)';
+        } else {
+          abtn.textContent = 'Alertas: OFF';
+          abtn.style.background = 'rgba(56, 189, 248, 0.12)';
+          abtn.style.color = '#38bdf8';
+          abtn.style.borderColor = 'rgba(56, 189, 248, 0.3)';
+        }
+      }
+
+      function playPresenceChime(isOnline) {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const now = ctx.currentTime;
+          const playTone = function(freq, start, dur) {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.001, start);
+            gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(start);
+            osc.stop(start + dur);
+          };
+          if (isOnline) {
+            playTone(660, now, 0.14);
+            playTone(880, now + 0.14, 0.22);
+          } else {
+            playTone(520, now, 0.15);
+            playTone(390, now + 0.15, 0.22);
+          }
+          setTimeout(function() { try { ctx.close(); } catch (e) {} }, 600);
+        } catch (e) {}
+      }
+
+      function triggerPresenceNotification(isOnline) {
+        if (!window.__presenceAlertsEnabled) return;
+        playPresenceChime(isOnline);
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          try {
+            const title = isOnline ? 'Dispositivo Conectado' : 'Dispositivo Desconectado';
+            const body = '${deviceId} ' + (isOnline ? 'esta en linea ahora.' : 'se ha desconectado.');
+            new Notification(title, { body: body, tag: 'presence-${deviceId}', renotify: true });
+          } catch (e) {}
+        }
+      }
+
+      function togglePresenceAlerts() {
+        window.__presenceAlertsEnabled = !window.__presenceAlertsEnabled;
+        localStorage.setItem('expl_presence_alerts', window.__presenceAlertsEnabled ? 'true' : 'false');
+        updatePresenceAlertsButton();
+        if (window.__presenceAlertsEnabled) {
+          if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+            Notification.requestPermission();
+          }
+          playPresenceChime(true);
+        }
+      }
+
       (function() {
         const histBtn = document.getElementById('btnConnectionHistory');
         if (histBtn) histBtn.style.display = 'inline-flex';
+        updatePresenceAlertsButton();
       })();
 
       function renderConnectionHistory(list) {
@@ -77,6 +152,12 @@ function getClientSocketScript({ deviceId }) {
                 txt.textContent = 'Offline';
               }
             }
+
+            const nextOnline = Boolean(data && data.online);
+            if (window.__lastKnownOnline !== null && window.__lastKnownOnline !== nextOnline) {
+              triggerPresenceNotification(nextOnline);
+            }
+            window.__lastKnownOnline = nextOnline;
 
             if (data && Array.isArray(data.history)) {
               window.__connectionHistory = data.history;
@@ -249,17 +330,19 @@ function getClientSocketScript({ deviceId }) {
             if (size) size.textContent = formatLaneBytes(laneData.sizeBytes);
 
             if (st === 'uploading') {
-              if (icon) icon.textContent = '⏳';
+              const isPausedOffline = arguments[2] === false;
+              if (icon) icon.textContent = isPausedOffline ? '⏸' : '⏳';
               if (name) {
-                name.textContent = fname || 'Subiendo archivo...';
+                name.textContent = fname || (isPausedOffline ? 'En espera de reconexión...' : 'Subiendo archivo...');
                 name.title = laneData.path || fname;
-                name.style.color = laneNum === 2 ? '#fb923c' : '#38bdf8';
+                name.style.color = isPausedOffline ? '#9ca3af' : (laneNum === 2 ? '#fb923c' : '#38bdf8');
               }
               if (badge) {
-                badge.textContent = totalChunks > 1 ? ('Subiendo ' + chunkIdx + '/' + totalChunks + ' (' + pctFormatted + '%)') : 'Subiendo';
-                badge.style.background = laneNum === 2 ? 'rgba(251,146,60,0.15)' : 'rgba(56,189,248,0.15)';
-                badge.style.color = laneNum === 2 ? '#fb923c' : '#38bdf8';
-                badge.style.borderColor = laneNum === 2 ? 'rgba(251,146,60,0.35)' : 'rgba(56,189,248,0.35)';
+                const actionLabel = isPausedOffline ? 'En espera' : 'Subiendo';
+                badge.textContent = totalChunks > 1 ? (actionLabel + ' ' + chunkIdx + '/' + totalChunks + ' (' + pctFormatted + '%)') : actionLabel;
+                badge.style.background = isPausedOffline ? 'rgba(107,114,128,0.15)' : (laneNum === 2 ? 'rgba(251,146,60,0.15)' : 'rgba(56,189,248,0.15)');
+                badge.style.color = isPausedOffline ? '#9ca3af' : (laneNum === 2 ? '#fb923c' : '#38bdf8');
+                badge.style.borderColor = isPausedOffline ? 'rgba(107,114,128,0.3)' : (laneNum === 2 ? 'rgba(251,146,60,0.35)' : 'rgba(56,189,248,0.35)');
               }
               if (progWrap && progBar) {
                 if (totalChunks > 1) {
@@ -317,8 +400,9 @@ function getClientSocketScript({ deviceId }) {
           syncSocket.on('device:sync_state', function(state) {
             if (!state) return;
             updateNetworkBadges(state.networkType, state.limitKBps);
-            if (state.lane1) updateLaneCard(1, state.lane1);
-            if (state.lane2) updateLaneCard(2, state.lane2);
+            const isDevOnline = state.online !== false && state.networkType !== 'offline';
+            if (state.lane1) updateLaneCard(1, state.lane1, isDevOnline);
+            if (state.lane2) updateLaneCard(2, state.lane2, isDevOnline);
           });
 
           syncSocket.on('sync:transfer_status', function(data) {

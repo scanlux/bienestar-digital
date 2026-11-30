@@ -31,6 +31,7 @@ ${styles}
   <div class="navbar-fixed">
     <a href="/expl/logout" id="presenceLogoutBtn" class="btn-status-logout offline" title="Estado del Dispositivo (Clic para Salir)"><span class="status-dot"></span><span id="presenceStatusText">Offline</span></a>
     <button type="button" id="btnConnectionHistory" class="btn-conn-history" onclick="openConnectionHistoryModal()" title="Ver historial de conexiones y desconexiones" style="display:none;">Historial</button>
+    <button type="button" id="btnPresenceAlerts" class="btn-conn-history" onclick="togglePresenceAlerts()" title="Activar/desactivar alertas de sonido y notificacion" style="display:none;">Alertas: OFF</button>
     <div class="nav-breadcrumbs">
       ${topNavBreadcrumbsHtml}
     </div>
