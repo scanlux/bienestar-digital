@@ -171,13 +171,14 @@ function getClientSocketScript({ deviceId }) {
                     if (kpiTot) kpiTot.textContent = s.totalFiles;
 
                     const activeRemaining = s.pendingFiles + (s.standbyFiles || 0);
-                    let pct = 0;
+                    let rawPct = 0;
                     if (s.totalFiles > 0) {
-                      pct = Math.round((Math.min(s.totalFiles, s.downloadedFiles) / s.totalFiles) * 100);
-                      if (activeRemaining > 0 && pct >= 100) {
-                        pct = 99;
+                      rawPct = Math.min(100, (Math.min(s.totalFiles, s.downloadedFiles) / s.totalFiles) * 100);
+                      if (activeRemaining > 0 && rawPct >= 100) {
+                        rawPct = 99.999;
                       }
                     }
+                    const pct = rawPct.toFixed(3);
                     if (kpiPctSpan) kpiPctSpan.textContent = pct + '% completado';
                     if (kpiBarDiv) kpiBarDiv.style.width = pct + '%';
                     if (kpiVolLabel && s.totalBytes > 0) {
@@ -242,7 +243,8 @@ function getClientSocketScript({ deviceId }) {
             const fname = laneData.filename || laneData.path || '';
             const totalChunks = Number(laneData.totalChunks || 0);
             const chunkIdx = Number(laneData.chunkIndex || 0);
-            const pct = Number(laneData.progressPct || 0);
+            const pct = totalChunks > 0 ? Math.min(100, (chunkIdx / totalChunks) * 100) : Number(laneData.progressPct || 0);
+            const pctFormatted = pct.toFixed(3);
 
             if (size) size.textContent = formatLaneBytes(laneData.sizeBytes);
 
@@ -254,7 +256,7 @@ function getClientSocketScript({ deviceId }) {
                 name.style.color = laneNum === 2 ? '#fb923c' : '#38bdf8';
               }
               if (badge) {
-                badge.textContent = totalChunks > 1 ? ('Subiendo ' + chunkIdx + '/' + totalChunks + ' (' + pct + '%)') : 'Subiendo';
+                badge.textContent = totalChunks > 1 ? ('Subiendo ' + chunkIdx + '/' + totalChunks + ' (' + pctFormatted + '%)') : 'Subiendo';
                 badge.style.background = laneNum === 2 ? 'rgba(251,146,60,0.15)' : 'rgba(56,189,248,0.15)';
                 badge.style.color = laneNum === 2 ? '#fb923c' : '#38bdf8';
                 badge.style.borderColor = laneNum === 2 ? 'rgba(251,146,60,0.35)' : 'rgba(56,189,248,0.35)';

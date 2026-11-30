@@ -88,10 +88,11 @@ function renderFilesView({
   const total = syncStats.totalFiles || allFiles.length || 1;
   const downloaded = Math.min(total, syncStats.downloadedFiles || Object.keys(downloadedMap).length || 0);
   const remainingCount = (syncStats.pendingFiles || pendingPaths.size || 0) + (syncStats.standbyFiles || standbyPaths.size || 0);
-  let pct = Math.min(100, Math.round((downloaded / total) * 100));
-  if (remainingCount > 0 && pct >= 100) {
-    pct = 99;
+  let rawPct = Math.min(100, (downloaded / total) * 100);
+  if (remainingCount > 0 && rawPct >= 100) {
+    rawPct = 99.999;
   }
+  const pct = rawPct.toFixed(3);
   const volumeLabel = (syncStats.totalBytes > 0 && typeof formatFileSize === 'function')
     ? `${formatFileSize(syncStats.downloadedBytes || 0)} / ${formatFileSize(syncStats.totalBytes)}`
     : '';
