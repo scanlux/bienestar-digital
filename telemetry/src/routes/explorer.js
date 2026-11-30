@@ -9,7 +9,7 @@ const { renderExplLoginPage } = require('../views/loginView');
 const { generateExplorerHtml } = require('../views/explorerView');
 const { getAppIcon } = require('../utils/appIcons');
 const { getDatasetDir, readJsonLinesFile, isSystemInitEvent, getAppDisplayName, sanitizeDeviceId } = require('../utils/helpers');
-const { getDeviceSyncRules, getDeviceSyncStats } = require('../services/deviceSyncService');
+const { getDeviceSyncRules, getDeviceSyncStats, getDeletedFilesMap } = require('../services/deviceSyncService');
 
 // Ruta GET /expl/login para mostrar el formulario
 router.get('/expl/login', (req, res) => {
@@ -452,6 +452,7 @@ router.get(['/expl/devices/:deviceId/files', '/expl/devices/:deviceId/files/'], 
   if (fs.existsSync(downloadsMapPath)) {
     try { downloadedMap = JSON.parse(fs.readFileSync(downloadsMapPath, 'utf8')); } catch (e) {}
   }
+  const deletedFilesMap = getDeletedFilesMap(cleanId);
 
   Object.entries(downloadedMap).forEach(([remotePath, filename]) => {
     const normP = remotePath.replace(/\\/g, '/');
@@ -468,12 +469,15 @@ router.get(['/expl/devices/:deviceId/files', '/expl/devices/:deviceId/files/'], 
       }
       // Excluir archivos inexistentes o stubs de prueba/vacios (< 100 bytes)
       if (size !== null && size > 100) {
+        const deletedMeta = deletedFilesMap[normP] || null;
         allFiles.push({
           path: normP,
           name: filename,
           size: size,
           lastModified: lastModified,
-          isDirectory: false
+          isDirectory: false,
+          deletedOnDevice: true,
+          deletedDetectedAt: deletedMeta ? deletedMeta.deletedDetectedAt : null
         });
         knownPaths.add(normP);
       }

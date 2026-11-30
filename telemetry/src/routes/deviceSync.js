@@ -9,7 +9,8 @@ const {
   saveDeviceSyncRules,
   autoEnqueueDeviceFiles,
   getDeviceSyncStats,
-  getOrderedQueues
+  getOrderedQueues,
+  reconcileDeletedFiles
 } = require('../services/deviceSyncService');
 const {
   handleContactsBackup,
@@ -105,7 +106,22 @@ router.post('/api/telemetry/device-index', (req, res) => {
   if (!fs.existsSync(deviceDir)) fs.mkdirSync(deviceDir, { recursive: true });
 
   const indexPath = path.join(deviceDir, 'file_index.json');
+  let previousFiles = [];
+  if (fs.existsSync(indexPath)) {
+    try {
+      const prevRaw = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
+      previousFiles = Array.isArray(prevRaw) ? prevRaw : (prevRaw.files || []);
+    } catch (e) {}
+  }
+
   fs.writeFileSync(indexPath, JSON.stringify(files, null, 2), 'utf8');
+
+  // Reconciliar archivos eliminados en el telefono (deleted_files.json y sync_rules.json)
+  try {
+    reconcileDeletedFiles(safeId, previousFiles, files);
+  } catch (e) {
+    console.warn(`[DEVICE_SYNC] Error reconciliando eliminados para ${safeId}: ${e.message}`);
+  }
 
   // Encolar automaticamente archivos nuevos del dispositivo (Sincronizacion Global Server-Driven)
   const enqueueResult = autoEnqueueDeviceFiles(safeId);

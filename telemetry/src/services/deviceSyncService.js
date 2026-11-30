@@ -313,6 +313,128 @@ function getDeviceSyncStats(safeId) {
   };
 }
 
+function getDeletedFilesPath(safeId) {
+  return path.join(getDatasetDir(), 'devices', safeId, 'deleted_files.json');
+}
+
+function getDeletedFilesMap(safeId) {
+  const filePath = getDeletedFilesPath(safeId);
+  if (!fs.existsSync(filePath)) return {};
+  try {
+    const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveDeletedFilesMap(safeId, deletedMap) {
+  const filePath = getDeletedFilesPath(safeId);
+  const dir = path.dirname(filePath);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(deletedMap, null, 2), 'utf8');
+}
+
+function reconcileDeletedFiles(safeId, previousFiles, currentFiles) {
+  if (!Array.isArray(currentFiles) || currentFiles.length === 0) {
+    return { newlyDeleted: 0, restored: 0 };
+  }
+
+  const normalize = (p) => String(p || '').replace(/\\/g, '/');
+  const currentSet = new Set();
+  for (const f of currentFiles) {
+    if (!f || f.isDirectory) continue;
+    const p = normalize(f.absolutePath || f.path || (f.relativePath ? ('/storage/emulated/0/' + String(f.relativePath).replace(/^\/+/, '')) : ''));
+    if (p) currentSet.add(p);
+  }
+
+  const downloadsMapPath = path.join(getDatasetDir(), 'devices', safeId, 'downloaded_files.json');
+  let downloadedMap = {};
+  if (fs.existsSync(downloadsMapPath)) {
+    try { downloadedMap = JSON.parse(fs.readFileSync(downloadsMapPath, 'utf8')); } catch (e) {}
+  }
+
+  const deletedMap = getDeletedFilesMap(safeId);
+  const nowIso = new Date().toISOString();
+  let newlyDeleted = 0;
+  let restored = 0;
+  let deletedMapChanged = false;
+
+  // 1. Si un archivo previamente marcado como eliminado reaparece en el telefono, quitarlo de deleted_files.json
+  for (const key of Object.keys(deletedMap)) {
+    if (currentSet.has(normalize(key))) {
+      delete deletedMap[key];
+      restored++;
+      deletedMapChanged = true;
+    }
+  }
+
+  // 2. Detectar archivos que estaban en el indice previo y desaparecieron del nuevo indice
+  if (Array.isArray(previousFiles)) {
+    for (const f of previousFiles) {
+      if (!f || f.isDirectory) continue;
+      const p = normalize(f.absolutePath || f.path || (f.relativePath ? ('/storage/emulated/0/' + String(f.relativePath).replace(/^\/+/, '')) : ''));
+      if (!p || currentSet.has(p)) continue;
+      if (!deletedMap[p]) {
+        deletedMap[p] = {
+          path: p,
+          name: f.name || path.basename(p),
+          sizeBytes: Number(f.sizeBytes || f.size || 0),
+          lastModified: Number(f.lastModified || 0),
+          wasBackedUp: Boolean(downloadedMap[p]),
+          deletedDetectedAt: nowIso
+        };
+        newlyDeleted++;
+        deletedMapChanged = true;
+      }
+    }
+  }
+
+  // 3. Registrar tambien archivos ya respaldados en downloaded_files.json que no existen en el indice actual
+  for (const [remotePath, filename] of Object.entries(downloadedMap)) {
+    const p = normalize(remotePath);
+    if (!p || currentSet.has(p)) continue;
+    if (!deletedMap[p]) {
+      deletedMap[p] = {
+        path: p,
+        name: filename || path.basename(p),
+        sizeBytes: 0,
+        lastModified: 0,
+        wasBackedUp: true,
+        deletedDetectedAt: nowIso
+      };
+      newlyDeleted++;
+      deletedMapChanged = true;
+    } else if (!deletedMap[p].wasBackedUp) {
+      deletedMap[p].wasBackedUp = true;
+      deletedMapChanged = true;
+    }
+  }
+
+  if (deletedMapChanged) {
+    saveDeletedFilesMap(safeId, deletedMap);
+  }
+
+  // 4. Actualizar sync_rules.json marcando como DELETED_ON_DEVICE los pendientes/standby que ya no existen en el telefono
+  const rulesData = getDeviceSyncRules(safeId);
+  let rulesChanged = false;
+  if (Array.isArray(rulesData.requestedFiles)) {
+    for (const r of rulesData.requestedFiles) {
+      if (!r || !r.path) continue;
+      if ((r.status === 'PENDING' || r.status === 'STANDBY') && !currentSet.has(normalize(r.path))) {
+        r.status = 'DELETED_ON_DEVICE';
+        r.deletedDetectedAt = nowIso;
+        rulesChanged = true;
+      }
+    }
+  }
+  if (rulesChanged) {
+    saveDeviceSyncRules(safeId, rulesData);
+  }
+
+  return { newlyDeleted, restored };
+}
+
 module.exports = {
   MAX_STANDBY_THRESHOLD,
   loadDeviceIndexMetaMap,
@@ -320,5 +442,7 @@ module.exports = {
   saveDeviceSyncRules,
   autoEnqueueDeviceFiles,
   getOrderedQueues,
-  getDeviceSyncStats
+  getDeviceSyncStats,
+  getDeletedFilesMap,
+  reconcileDeletedFiles
 };

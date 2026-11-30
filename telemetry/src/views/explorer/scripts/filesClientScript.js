@@ -73,19 +73,22 @@ function getFilesClientScript({ deviceId, initialFilter }) {
       });
       if (btn) {
         btn.style.background = '#1e293b';
-        btn.style.color = filterMode === 'available' ? '#34d399' : filterMode === 'media' ? '#a855f7' : filterMode === 'docs' ? '#f59e0b' : '#38bdf8';
+        btn.style.color = filterMode === 'available' ? '#34d399' : filterMode === 'media' ? '#a855f7' : filterMode === 'docs' ? '#f59e0b' : filterMode === 'deleted' ? '#c4b5fd' : '#38bdf8';
         btn.classList.add('active');
       }
 
       const items = document.querySelectorAll('tr[data-file-path], .mobile-file-card[data-file-path]');
       items.forEach(el => {
         const isDownloaded = el.getAttribute('data-downloaded') === 'true';
+        const isDeleted = el.getAttribute('data-deleted') === 'true';
         const fileType = el.getAttribute('data-file-type') || 'other';
         const fileName = (el.getAttribute('data-file-name') || '').toLowerCase();
 
         let show = true;
         if (filterMode === 'available') {
           show = isDownloaded;
+        } else if (filterMode === 'deleted') {
+          show = isDeleted;
         } else if (filterMode === 'media') {
           show = fileType === 'image' || fileType === 'video' || fileType === 'audio';
         } else if (filterMode === 'docs') {

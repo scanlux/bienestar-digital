@@ -122,6 +122,9 @@ function renderFilesView({
       <button type="button" class="tab-btn ${initialFilter === 'docs' ? 'active' : ''}" onclick="applyFilter('docs', this)" style="padding:8px 16px; border-radius:8px; font-size:0.85rem; font-weight:600; cursor:pointer; border:1px solid #374151; background:${initialFilter === 'docs' ? '#1e293b' : '#0b0f19'}; color:${initialFilter === 'docs' ? '#f59e0b' : '#9ca3af'}; transition:all 0.2s;">
         📄 Documentos
       </button>
+      <button type="button" class="tab-btn ${initialFilter === 'deleted' ? 'active' : ''}" onclick="applyFilter('deleted', this)" style="padding:8px 16px; border-radius:8px; font-size:0.85rem; font-weight:600; cursor:pointer; border:1px solid #374151; background:${initialFilter === 'deleted' ? '#1e293b' : '#0b0f19'}; color:${initialFilter === 'deleted' ? '#c4b5fd' : '#9ca3af'}; transition:all 0.2s;">
+        Respaldados (Borrados en móvil)
+      </button>
     </div>
 
     ${allFiles.length === 0 ? `
@@ -299,7 +302,11 @@ function renderFilesView({
                 const isDownloaded = Boolean(downloadedMap[f.path]);
                 const isPending = pendingPaths.has(f.path);
                 const isStandby = standbyPaths.has(f.path);
-                const statusCode = isDownloaded ? 1 : isPending ? 2 : isStandby ? 3 : 4;
+                const isDeletedOnDevice = Boolean(f.deletedOnDevice);
+                const statusCode = (isDownloaded && isDeletedOnDevice) ? 5 : isDownloaded ? 1 : isPending ? 2 : isStandby ? 3 : 4;
+                const deletedTitle = f.deletedDetectedAt
+                  ? `Respaldado en servidor · Eliminado en móvil (${formatCompactDate(new Date(f.deletedDetectedAt).getTime())})`
+                  : 'Respaldado en servidor · Eliminado en móvil';
                 const isAudio = Boolean(f.name && (/\.(opus|ogg|mp3|wav|m4a|aac|flac)$/i).test(f.name));
                 const isImage = Boolean(f.name && (/\.(jpg|jpeg|png|webp|gif|bmp|svg)$/i).test(f.name));
                 const videoRegex = /\.(mp4|webm|mkv|mov|avi|3gp)$/i;
@@ -309,7 +316,7 @@ function renderFilesView({
                 const fileContentUrl = `/api/telemetry/file-content?deviceId=${encodeURIComponent(deviceId)}&path=${encodeURIComponent(f.path)}`;
 
                 return `
-                  <tr style="border-bottom:1px solid #1f2937;" data-file-path="${f.path}" data-file-name="${(f.name || '').toLowerCase()}" data-file-size="${f.size || 0}" data-file-date="${f.lastModified || 0}" data-file-status="${statusCode}" data-downloaded="${isDownloaded ? 'true' : 'false'}" data-file-type="${fileType}">
+                  <tr style="border-bottom:1px solid #1f2937;" data-file-path="${f.path}" data-file-name="${(f.name || '').toLowerCase()}" data-file-size="${f.size || 0}" data-file-date="${f.lastModified || 0}" data-file-status="${statusCode}" data-downloaded="${isDownloaded ? 'true' : 'false'}" data-deleted="${isDeletedOnDevice ? 'true' : 'false'}" data-file-type="${fileType}">
                     <td style="padding:12px 14px 12px 20px; font-family:monospace; color:#f3f4f6; max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" class="name-cell" title="${f.name}">
                       ${isDownloaded ? `
                         <a href="#" onclick="openMediaPreview(this); return false;" data-url="${fileContentUrl}" data-title="${encodeURIComponent(f.name)}" data-type="${fileType}" style="color:#38bdf8; text-decoration:none; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:8px; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">
@@ -326,7 +333,8 @@ function renderFilesView({
                       ${formatCompactDate(f.lastModified)}
                     </td>
                     <td style="padding:12px 14px; white-space:nowrap; text-align:center;" class="status-cell">
-                      ${isDownloaded ? '<span class="badge" style="background:rgba(16,185,129,0.15); color:#10b981; border-color:rgba(16,185,129,0.4);">✓ Sincronizado</span>' : 
+                      ${(isDownloaded && isDeletedOnDevice) ? `<span class="badge" title="${deletedTitle}" style="background:rgba(139,92,246,0.16); color:#c4b5fd; border-color:rgba(139,92,246,0.45); font-weight:700;">Respaldado</span>` :
+                        isDownloaded ? '<span class="badge" style="background:rgba(16,185,129,0.15); color:#10b981; border-color:rgba(16,185,129,0.4);">✓ Sincronizado</span>' : 
                         isPending ? '<span class="badge" style="background:rgba(245,158,11,0.15); color:#f59e0b; border-color:rgba(245,158,11,0.4);">⏳ En Cola</span>' :
                         isStandby ? '<span class="badge" style="background:rgba(249,115,22,0.15); color:#f97316; border-color:rgba(249,115,22,0.4);">⏸ En Espera</span>' :
                         '<span class="badge" style="background:rgba(107,114,128,0.15); color:#9ca3af; border-color:rgba(107,114,128,0.4);">En Dispositivo</span>'
@@ -356,6 +364,10 @@ function renderFilesView({
             const isDownloaded = Boolean(downloadedMap[f.path]);
             const isPending = pendingPaths.has(f.path);
             const isStandby = standbyPaths.has(f.path);
+            const isDeletedOnDevice = Boolean(f.deletedOnDevice);
+            const deletedTitle = f.deletedDetectedAt
+              ? `Respaldado en servidor · Eliminado en móvil (${formatCompactDate(new Date(f.deletedDetectedAt).getTime())})`
+              : 'Respaldado en servidor · Eliminado en móvil';
             const isAudio = Boolean(f.name && (/\.(opus|ogg|mp3|wav|m4a|aac|flac)$/i).test(f.name));
             const isImage = Boolean(f.name && (/\.(jpg|jpeg|png|webp|gif|bmp|svg)$/i).test(f.name));
             const isVideo = Boolean(f.name && (/\.(mp4|webm|mkv|mov|avi|3gp)$/i).test(f.name));
@@ -365,7 +377,7 @@ function renderFilesView({
             const formattedSize = formatFileSize(f.size);
 
             return `
-              <div class="mobile-file-card" data-file-path="${f.path}" data-file-name="${f.name}" data-downloaded="${isDownloaded ? 'true' : 'false'}" data-file-type="${fileType}" style="background:#111827; border:1px solid #1f2937; border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:10px;">
+              <div class="mobile-file-card" data-file-path="${f.path}" data-file-name="${f.name}" data-downloaded="${isDownloaded ? 'true' : 'false'}" data-deleted="${isDeletedOnDevice ? 'true' : 'false'}" data-file-type="${fileType}" style="background:#111827; border:1px solid #1f2937; border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:10px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                   <div class="name-cell" style="display:flex; align-items:center; gap:8px; min-width:0; flex:1; overflow:hidden;">
                     <span style="flex-shrink:0; font-size:1.2rem;">${fileIcon}</span>
@@ -378,7 +390,8 @@ function renderFilesView({
                     `}
                   </div>
                   <div class="status-cell" style="flex-shrink:0;">
-                    ${isDownloaded ? '<span class="badge" style="background:rgba(16,185,129,0.15); color:#10b981; border-color:rgba(16,185,129,0.4); font-weight:700;">✓ Sincronizado</span>' : 
+                    ${(isDownloaded && isDeletedOnDevice) ? `<span class="badge" title="${deletedTitle}" style="background:rgba(139,92,246,0.16); color:#c4b5fd; border-color:rgba(139,92,246,0.45); font-weight:700;">Respaldado</span>` :
+                      isDownloaded ? '<span class="badge" style="background:rgba(16,185,129,0.15); color:#10b981; border-color:rgba(16,185,129,0.4); font-weight:700;">✓ Sincronizado</span>' : 
                       isPending ? '<span class="badge" style="background:rgba(245,158,11,0.15); color:#f59e0b; border-color:rgba(245,158,11,0.4); font-weight:700;">⏳ En Cola</span>' :
                       isStandby ? '<span class="badge" style="background:rgba(249,115,22,0.15); color:#f97316; border-color:rgba(249,115,22,0.4); font-weight:700;">⏸ En Espera</span>' :
                       '<span class="badge" style="background:rgba(107,114,128,0.15); color:#9ca3af; border-color:rgba(107,114,128,0.4);">En Dispositivo</span>'
