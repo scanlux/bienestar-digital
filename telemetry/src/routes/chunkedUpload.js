@@ -7,6 +7,9 @@ const { getDatasetDir, sanitizeDeviceId } = require('../utils/helpers');
 const { syncMulter } = require('../middleware/upload');
 const { getDeviceSyncRules, saveDeviceSyncRules } = require('../services/deviceSyncService');
 
+// Candado en memoria para evitar ensamblajes concurrentes del mismo uploadId
+const assemblingSessions = new Set();
+
 // Directorio base de chunks y sesiones
 function getChunkStorageDir() {
   const targetDir = getDatasetDir();
@@ -250,6 +253,17 @@ router.post('/api/telemetry/upload-chunk', syncMulter.single('chunk'), async (re
   }
 
   if (allPresent) {
+    if (assemblingSessions.has(uploadId)) {
+      console.log(`[CHUNK_UPLOAD] Assembly already in progress for ${uploadId}, skipping duplicate trigger.`);
+      return res.json({
+        success: true,
+        uploadId,
+        chunkIndex,
+        completed: false,
+        assembling: true
+      });
+    }
+    assemblingSessions.add(uploadId);
     console.log(`[CHUNK_UPLOAD] All ${totalExpected} chunks received for ${session.filePath}. Assembling file...`);
     try {
       const targetDir = getDatasetDir();
@@ -262,7 +276,12 @@ router.post('/api/telemetry/upload-chunk', syncMulter.single('chunk'), async (re
       for (let i = 0; i < totalExpected; i++) {
         const partFile = path.join(sessionDir, `${i}.part`);
         const buffer = fs.readFileSync(partFile);
-        writeStream.write(buffer);
+        if (!writeStream.write(buffer)) {
+          await new Promise((resolve, reject) => {
+            writeStream.once('drain', resolve);
+            writeStream.once('error', reject);
+          });
+        }
       }
       writeStream.end();
 
@@ -323,6 +342,8 @@ router.post('/api/telemetry/upload-chunk', syncMulter.single('chunk'), async (re
     } catch (errAssembly) {
       console.error('[CHUNK_UPLOAD] Assembly error:', errAssembly);
       return res.status(500).json({ error: 'Error al ensamblar archivo final: ' + errAssembly.message });
+    } finally {
+      assemblingSessions.delete(uploadId);
     }
   }
 
