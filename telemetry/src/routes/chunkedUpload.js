@@ -176,6 +176,20 @@ router.get('/api/telemetry/upload-status', (req, res) => {
     return res.status(404).json({ error: 'Sesion de subida no encontrada o expirada.', uploadId });
   }
 
+  // Si la sesion ya fue completada y ensamblada, responder directamente sin exigir archivos .part en disco
+  if (session.status === 'completed') {
+    const total = Number(session.totalChunks || 0);
+    return res.json({
+      success: true,
+      uploadId,
+      status: 'completed',
+      totalChunks: total,
+      receivedChunksCount: total,
+      lastConsecutiveChunk: Math.max(0, total - 1),
+      receivedChunks: []
+    });
+  }
+
   // Verificar chunks fisicos existentes
   const sessionDir = path.join(getChunkStorageDir(), uploadId);
   const physicalChunks = [];
