@@ -80,6 +80,26 @@ router.post('/api/telemetry/upload-init', (req, res) => {
 
   const safeId = sanitizeDeviceId(targetDeviceId);
 
+  // 0. Si el archivo ya esta respaldado y completo en downloads/, evitar re-subirlo
+  try {
+    const devDir = path.join(getDatasetDir(), 'devices', safeId);
+    const dlMapPath = path.join(devDir, 'downloaded_files.json');
+    if (fs.existsSync(dlMapPath)) {
+      const dlMap = JSON.parse(fs.readFileSync(dlMapPath, 'utf8'));
+      const savedName = dlMap[targetFilePath];
+      if (savedName) {
+        const physicalPath = path.join(devDir, 'downloads', savedName);
+        if (fs.existsSync(physicalPath) && fs.statSync(physicalPath).size > 0) {
+          console.log(`[CHUNK_UPLOAD] Skipped upload-init for already backed up file: ${targetFilePath} (${safeId})`);
+          return res.status(409).json({
+            error: 'El archivo ya fue respaldado completamente en el servidor.',
+            alreadyCompleted: true
+          });
+        }
+      }
+    }
+  } catch (e) {}
+
   // 1. Si el dispositivo ya tiene la app moderna activa (device:sync_state), rechazar peticiones legadas sin 'lane'
   const deviceSyncStates = req.app && req.app.get('deviceSyncStates');
   const hasModernApp = Boolean(deviceSyncStates && deviceSyncStates.has(safeId));
