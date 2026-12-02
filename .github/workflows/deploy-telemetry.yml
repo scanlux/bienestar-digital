@@ -1,6 +1,7 @@
 name: Deploy Telemetry (Docker to GHCR)
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - produccion
