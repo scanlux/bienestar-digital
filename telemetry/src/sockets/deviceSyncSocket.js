@@ -250,7 +250,7 @@ const setupDeviceSyncSocket = (io, app) => {
             const dlMap = JSON.parse(fs.readFileSync(dlMapPath, 'utf8'));
             ['lane1', 'lane2'].forEach((lk) => {
               const ld = sanitizedData[lk];
-              if (ld && ld.status === 'uploading' && ld.path && dlMap[ld.path]) {
+              if (ld && ld.status !== 'idle' && ld.status !== 'completed' && ld.path && dlMap[ld.path]) {
                 sanitizedData[lk] = { status: 'idle', filename: '', path: '', sizeBytes: 0, chunkIndex: 0, totalChunks: 0, progressPct: 0 };
               }
             });
