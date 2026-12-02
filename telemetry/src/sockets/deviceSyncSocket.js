@@ -241,10 +241,26 @@ const setupDeviceSyncSocket = (io, app) => {
         if (!data || typeof data !== 'object') return;
         socket.isModern = true;
         pruneLegacyMobileSockets(deviceSyncNamespace, deviceId);
+
+        // Si un carril reporta un archivo que ya fue respaldado en downloaded_files.json, limpiarlo a idle
+        let sanitizedData = { ...data };
+        try {
+          const dlMapPath = path.join(getDatasetDir(), 'devices', deviceId, 'downloaded_files.json');
+          if (fs.existsSync(dlMapPath)) {
+            const dlMap = JSON.parse(fs.readFileSync(dlMapPath, 'utf8'));
+            ['lane1', 'lane2'].forEach((lk) => {
+              const ld = sanitizedData[lk];
+              if (ld && ld.status === 'uploading' && ld.path && dlMap[ld.path]) {
+                sanitizedData[lk] = { status: 'idle', filename: '', path: '', sizeBytes: 0, chunkIndex: 0, totalChunks: 0, progressPct: 0 };
+              }
+            });
+          }
+        } catch (e) {}
+
         const prev = deviceSyncStates.get(deviceId) || {};
         const nextState = {
           ...prev,
-          ...data,
+          ...sanitizedData,
           deviceId,
           online: true,
           updatedAt: Date.now()
