@@ -350,6 +350,30 @@ router.post('/api/telemetry/upload-chunk', syncMulter.single('chunk'), async (re
       map[session.filePath] = session.filename;
       fs.writeFileSync(downloadsMapPath, JSON.stringify(map, null, 2), 'utf8');
 
+      // Actualizar cache de estado de carriles para que la tarjeta web se limpie tras completar
+      const deviceSyncStates = req.app && req.app.get('deviceSyncStates');
+      if (deviceSyncStates) {
+        const prev = deviceSyncStates.get(session.deviceId) || { deviceId: session.deviceId };
+        const laneKey = effectiveLane === 'large' ? 'lane2' : 'lane1';
+        const nextState = {
+          ...prev,
+          [laneKey]: {
+            status: 'completed',
+            filename: session.filename,
+            path: session.filePath,
+            sizeBytes: session.fileSize || 0,
+            chunkIndex: totalExpected,
+            totalChunks: totalExpected,
+            progressPct: 100
+          },
+          updatedAt: Date.now()
+        };
+        deviceSyncStates.set(session.deviceId, nextState);
+        if (deviceSyncNs) {
+          deviceSyncNs.to(`web:device:${session.deviceId}`).emit('device:sync_state', nextState);
+        }
+      }
+
       // Notificar a web clientes
       if (deviceSyncNs) {
         deviceSyncNs.to(`web:device:${session.deviceId}`).emit('file:uploaded', {
@@ -358,6 +382,7 @@ router.post('/api/telemetry/upload-chunk', syncMulter.single('chunk'), async (re
         });
         deviceSyncNs.to(`web:device:${session.deviceId}`).emit('sync:transfer_status', {
           status: 'completed',
+          lane: effectiveLane,
           filename: session.filename,
           path: session.filePath,
           timestamp: Date.now()
