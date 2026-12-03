@@ -425,7 +425,7 @@ function renderFilesView({
 
     <!-- Modal de Inspección de Cola de Sincronización -->
     <div id="syncQueueModal" class="modal-overlay" onclick="if(event.target === this) closeSyncQueueModal()">
-      <div class="modal-card" style="max-width:760px; width:94%; max-height:85vh; display:flex; flex-direction:column;">
+      <div class="modal-card" style="max-width:860px; width:94%; max-height:85vh; display:flex; flex-direction:column;">
         <div class="modal-header">
           <div class="bottom-sheet-handle"></div>
           <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
@@ -441,12 +441,15 @@ function renderFilesView({
           </div>
         </div>
         <div class="modal-body" style="background:#0b0f19; padding:18px; overflow-y:auto; flex:1;">
-          <div style="display:flex; gap:10px; margin-bottom:14px; border-bottom:1px solid #1f2937; padding-bottom:10px;">
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; border-bottom:1px solid #1f2937; padding-bottom:10px;">
             <button type="button" id="tabQueuePending" class="tab-btn active" onclick="switchQueueTab('pending')" style="padding:6px 14px; border-radius:8px; font-size:0.85rem; font-weight:600; cursor:pointer; background:#1e293b; color:#fbbf24; border:1px solid #374151;">
               ⏳ En Cola Inmediata (<span id="modalQueuePendingCount">0</span>)
             </button>
             <button type="button" id="tabQueueStandby" class="tab-btn" onclick="switchQueueTab('standby')" style="padding:6px 14px; border-radius:8px; font-size:0.85rem; font-weight:600; cursor:pointer; background:#0b0f19; color:#9ca3af; border:1px solid #374151;">
               ⏸ En Espera >100MB (<span id="modalQueueStandbyCount">0</span>)
+            </button>
+            <button type="button" id="tabQueueRecent" class="tab-btn" onclick="switchQueueTab('recent')" style="padding:6px 14px; border-radius:8px; font-size:0.85rem; font-weight:600; cursor:pointer; background:#0b0f19; color:#9ca3af; border:1px solid #374151;">
+              ✓ Últimos Subidos (<span id="modalQueueRecentCount">0</span>)
             </button>
           </div>
 
@@ -456,6 +459,10 @@ function renderFilesView({
 
           <div id="queueStandbyList" style="display:none; flex-direction:column; gap:8px;">
             <div style="text-align:center; padding:24px; color:#6b7280; font-size:0.88rem;">Cargando archivos en espera...</div>
+          </div>
+
+          <div id="queueRecentList" style="display:none; overflow-x:auto;">
+            <div style="text-align:center; padding:24px; color:#6b7280; font-size:0.88rem;">Cargando últimos archivos subidos...</div>
           </div>
         </div>
       </div>

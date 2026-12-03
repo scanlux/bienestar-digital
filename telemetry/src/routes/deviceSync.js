@@ -282,6 +282,32 @@ router.get('/api/telemetry/devices/:deviceId/sync-queue', (req, res) => {
 
   const { normalAll, largeAll } = getOrderedQueues(safeId, { normalLimit: 25, largeLimit: 5 });
 
+  // Obtener los ultimos 50 archivos subidos (ordenados por fecha de llegada al servidor DESC)
+  const recentUploaded = [];
+  try {
+    const devDir = path.join(getDatasetDir(), 'devices', safeId);
+    const dlMapPath = path.join(devDir, 'downloaded_files.json');
+    const dlDir = path.join(devDir, 'downloads');
+    if (fs.existsSync(dlMapPath) && fs.existsSync(dlDir)) {
+      const dlMap = JSON.parse(fs.readFileSync(dlMapPath, 'utf8'));
+      for (const [remotePath, filename] of Object.entries(dlMap)) {
+        const physicalPath = path.join(dlDir, filename);
+        if (!fs.existsSync(physicalPath)) continue;
+        try {
+          const st = fs.statSync(physicalPath);
+          if (st.size <= 0) continue;
+          recentUploaded.push({
+            path: remotePath,
+            name: filename,
+            sizeBytes: st.size,
+            uploadedAt: st.mtimeMs || st.mtime.getTime()
+          });
+        } catch (e) {}
+      }
+      recentUploaded.sort((a, b) => b.uploadedAt - a.uploadedAt);
+    }
+  } catch (e) {}
+
   return res.json({
     success: true,
     deviceId: safeId,
@@ -299,7 +325,8 @@ router.get('/api/telemetry/devices/:deviceId/sync-queue', (req, res) => {
       lastModified: r.lastModified || 0,
       status: r.status,
       requestedAt: r.requestedAt
-    }))
+    })),
+    recentUploaded: recentUploaded.slice(0, 50)
   });
 });
 
