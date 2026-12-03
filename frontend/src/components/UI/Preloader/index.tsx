@@ -11,7 +11,7 @@ const Preloader = ({
 }: {
   setComplete: Dispatch<SetStateAction<boolean>>;
 }) => {
-  const word = ['H', 'i', '\u00A0', 'l', 'o', 'r', 'e', 'n', 'a'];
+  const word = ['T', 'r', 'e', 'n', 'd', 'y', 'T', 'e', 'c', 'h'];
 
   const spans = useRef<any>([]); // Create a ref to store the span elements
   const imageRef = useRef(null);
