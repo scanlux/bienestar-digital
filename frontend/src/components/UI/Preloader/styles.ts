@@ -24,15 +24,15 @@ export const Wrapper = styled.div`
 
 export const Inner = styled.div`
   display: flex;
-  gap: 2em;
+  gap: 1.5em;
   align-items: center;
-  padding: 0 2em;
+  padding: 2em;
   overflow: hidden;
-  height: 20em;
+  height: auto;
 
   img {
-    width: 25em;
-    height: 25em;
+    width: 12em;
+    height: 12em;
   }
 
   div {
@@ -42,24 +42,26 @@ export const Inner = styled.div`
 
     div {
       font-weight: 600;
-      font-size: 15em;
+      font-size: 8.5em;
+      line-height: 1.15;
     }
   }
 
   @media (max-width: 768px) {
     flex-direction: column;
-    gap: 1.5rem;
+    gap: 1.2rem;
     height: auto;
-    padding: 0;
+    padding: 0 1rem;
 
     img {
-      width: 8rem;
-      height: 8rem;
+      width: 6rem;
+      height: 6rem;
     }
 
     div {
       div {
-        font-size: 4.5rem;
+        font-size: clamp(2.4rem, 11vw, 3.5rem);
+        line-height: 1.15;
       }
     }
   }
