@@ -29,13 +29,20 @@ ${styles}
 </head>
 <body>
   <div class="navbar-fixed">
-    <button type="button" id="btnManageVerUser" class="btn-ver-user" onclick="openVerUserModal()" title="Gestionar usuario y palabra clave de acceso en /expl/ver" style="display:none;">Usuario</button>
     <a href="/expl/logout" id="presenceLogoutBtn" class="btn-status-logout offline" title="Estado del Dispositivo (Clic para Salir)"><span class="status-dot"></span><span id="presenceStatusText">Offline</span></a>
     <button type="button" id="btnConnectionHistory" class="btn-conn-history" onclick="openConnectionHistoryModal()" title="Ver historial de conexiones y desconexiones" style="display:none;">Historial</button>
     <button type="button" id="btnPresenceAlerts" class="btn-conn-history" onclick="togglePresenceAlerts()" title="Activar/desactivar alertas de sonido y notificacion" style="display:none;">Alertas: OFF</button>
     <div class="nav-breadcrumbs">
       ${topNavBreadcrumbsHtml}
     </div>
+    <button type="button" id="btnManageVerUser" class="btn-ver-user" onclick="openVerUserModal()" title="Gestionar usuario y palabra clave de acceso en /expl/ver" aria-label="Gestionar usuario Web Media" style="display:none;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+        <circle cx="9" cy="7" r="4"></circle>
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+      </svg>
+    </button>
   </div>
 
   <div class="container">

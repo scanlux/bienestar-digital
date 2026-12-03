@@ -25,7 +25,7 @@ function getExplorerStyles() {
     .btn-status-logout:hover { opacity: 0.85; transform: translateY(-1px); }
     .btn-conn-history { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; background: rgba(56, 189, 248, 0.12); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); cursor: pointer; flex-shrink: 0; margin-right: 12px; transition: all 0.2s; }
     .btn-conn-history:hover { background: rgba(56, 189, 248, 0.22); transform: translateY(-1px); }
-    .btn-ver-user { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; background: rgba(168, 85, 247, 0.14); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.35); cursor: pointer; flex-shrink: 0; margin-right: 12px; transition: all 0.2s; }
+    .btn-ver-user { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: rgba(168, 85, 247, 0.14); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.35); cursor: pointer; flex-shrink: 0; margin-left: 12px; margin-right: 0; transition: all 0.2s; }
     .btn-ver-user:hover { background: rgba(168, 85, 247, 0.25); transform: translateY(-1px); }
     .conn-history-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid #1f2937; gap: 12px; }
     .conn-history-item:last-child { border-bottom: none; }
