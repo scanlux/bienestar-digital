@@ -82,8 +82,159 @@ function getClientSocketScript({ deviceId }) {
       (function() {
         const histBtn = document.getElementById('btnConnectionHistory');
         if (histBtn) histBtn.style.display = 'inline-flex';
+        const verUserBtn = document.getElementById('btnManageVerUser');
+        if (verUserBtn) verUserBtn.style.display = 'inline-flex';
         updatePresenceAlertsButton();
       })();
+
+      function showVerUserFeedback(message, isError) {
+        const fb = document.getElementById('verUserFeedback');
+        if (!fb) return;
+        if (!message) {
+          fb.style.display = 'none';
+          fb.textContent = '';
+          return;
+        }
+        fb.style.display = 'block';
+        fb.textContent = message;
+        if (isError) {
+          fb.style.background = 'rgba(239, 68, 68, 0.14)';
+          fb.style.color = '#f87171';
+          fb.style.border = '1px solid rgba(239, 68, 68, 0.35)';
+        } else {
+          fb.style.background = 'rgba(16, 185, 129, 0.14)';
+          fb.style.color = '#34d399';
+          fb.style.border = '1px solid rgba(16, 185, 129, 0.35)';
+        }
+      }
+
+      async function openVerUserModal() {
+        const modal = document.getElementById('verUserModal');
+        const devLabel = document.getElementById('verUserDeviceId');
+        const input = document.getElementById('verPasscodeInput');
+        if (devLabel) devLabel.textContent = '${deviceId}';
+        if (input) {
+          input.value = '';
+          input.disabled = true;
+          input.placeholder = 'Cargando...';
+        }
+        showVerUserFeedback('', false);
+        if (modal) modal.classList.add('active');
+
+        try {
+          const res = await fetch('/expl/api/devices/' + encodeURIComponent('${deviceId}') + '/ver-passcode', {
+            credentials: 'same-origin'
+          });
+          const data = await res.json();
+          if (input) {
+            input.disabled = false;
+            input.placeholder = 'Ej: gardeliano';
+            if (data && data.success) {
+              input.value = data.passcode || '';
+              if (!data.passcode) {
+                showVerUserFeedback('Este dispositivo aun no tiene palabra clave asignada para /expl/ver.', false);
+              }
+            } else {
+              showVerUserFeedback((data && data.error) || 'No se pudo consultar la palabra clave.', true);
+            }
+            input.focus();
+          }
+        } catch (err) {
+          if (input) {
+            input.disabled = false;
+            input.placeholder = 'Ej: gardeliano';
+          }
+          showVerUserFeedback('Error de red al consultar la palabra clave.', true);
+        }
+      }
+
+      function closeVerUserModal() {
+        const modal = document.getElementById('verUserModal');
+        if (modal) modal.classList.remove('active');
+      }
+
+      async function saveVerPasscode() {
+        const input = document.getElementById('verPasscodeInput');
+        const saveBtn = document.getElementById('btnSaveVerPasscode');
+        const code = input ? input.value.trim().toLowerCase() : '';
+        if (!code) {
+          showVerUserFeedback('Ingresa una palabra clave o usa "Quitar acceso".', true);
+          return;
+        }
+        if (saveBtn) {
+          saveBtn.disabled = true;
+          saveBtn.textContent = 'Guardando...';
+        }
+        showVerUserFeedback('', false);
+        try {
+          const res = await fetch('/expl/api/devices/' + encodeURIComponent('${deviceId}') + '/ver-passcode', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ passcode: code })
+          });
+          const data = await res.json();
+          if (res.ok && data && data.success) {
+            if (input) input.value = data.passcode || '';
+            showVerUserFeedback('Palabra clave guardada: "' + data.passcode + '". Ya puedes usarla en /expl/ver.', false);
+          } else {
+            showVerUserFeedback((data && data.error) || 'No se pudo guardar la palabra clave.', true);
+          }
+        } catch (err) {
+          showVerUserFeedback('Error de red al guardar la palabra clave.', true);
+        } finally {
+          if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Guardar';
+          }
+        }
+      }
+
+      async function clearVerPasscode() {
+        const input = document.getElementById('verPasscodeInput');
+        const clearBtn = document.getElementById('btnClearVerPasscode');
+        if (!confirm('Quitar la palabra clave de /expl/ver para este dispositivo?')) return;
+        if (clearBtn) clearBtn.disabled = true;
+        showVerUserFeedback('', false);
+        try {
+          const res = await fetch('/expl/api/devices/' + encodeURIComponent('${deviceId}') + '/ver-passcode', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ passcode: '' })
+          });
+          const data = await res.json();
+          if (res.ok && data && data.success) {
+            if (input) input.value = '';
+            showVerUserFeedback('Acceso por palabra clave desactivado para este dispositivo.', false);
+          } else {
+            showVerUserFeedback((data && data.error) || 'No se pudo quitar la palabra clave.', true);
+          }
+        } catch (err) {
+          showVerUserFeedback('Error de red al actualizar.', true);
+        } finally {
+          if (clearBtn) clearBtn.disabled = false;
+        }
+      }
+
+      function copyVerPasscode() {
+        const input = document.getElementById('verPasscodeInput');
+        const btn = document.getElementById('btnCopyVerPasscode');
+        const val = input ? input.value.trim() : '';
+        if (!val) {
+          showVerUserFeedback('No hay palabra clave para copiar.', true);
+          return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(val).then(function() {
+            if (btn) {
+              const old = btn.textContent;
+              btn.textContent = 'Copiado';
+              setTimeout(function() { btn.textContent = old; }, 1200);
+            }
+          }).catch(function() {});
+        }
+      }
 
       function renderConnectionHistory(list) {
         const container = document.getElementById('connectionHistoryList');
@@ -524,6 +675,8 @@ function getClientSocketScript({ deviceId }) {
       if (e.key === 'Escape') {
         closeMediaPreview();
         if (typeof closeSystemModal === 'function') closeSystemModal();
+        if (typeof closeConnectionHistoryModal === 'function') closeConnectionHistoryModal();
+        if (typeof closeVerUserModal === 'function') closeVerUserModal();
       }
     });
   `;

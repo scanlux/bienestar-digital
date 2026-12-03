@@ -10,6 +10,7 @@ const { generateExplorerHtml } = require('../views/explorerView');
 const { getAppIcon } = require('../utils/appIcons');
 const { getDatasetDir, readJsonLinesFile, isSystemInitEvent, getAppDisplayName, sanitizeDeviceId } = require('../utils/helpers');
 const { getDeviceSyncRules, getDeviceSyncStats, getDeletedFilesMap } = require('../services/deviceSyncService');
+const { getDeviceVerPasscode, setDeviceVerPasscode } = require('../services/verAuthService');
 
 // Ruta GET /expl/login para mostrar el formulario
 router.get('/expl/login', (req, res) => {
@@ -131,6 +132,45 @@ router.get('/downloads/app-teclado.apk', (req, res) => {
 
 // Aplicar protección de rate limiting y autenticación a /expl y todas sus subrutas
 router.use(['/expl', '/expl/*'], explGeneralLimiter, explAuthMiddleware);
+
+// API Admin: Consultar palabra clave asociada a un dispositivo para /expl/ver
+router.get('/expl/api/devices/:deviceId/ver-passcode', (req, res) => {
+  const cleanId = sanitizeDeviceId(req.params.deviceId);
+  if (!cleanId) {
+    return res.status(400).json({ success: false, error: 'ID de dispositivo inválido.' });
+  }
+  const info = getDeviceVerPasscode(cleanId);
+  return res.json({
+    success: true,
+    deviceId: cleanId,
+    passcode: info ? info.passcode : '',
+    updatedAt: info ? info.updatedAt : null,
+    verUrl: '/expl/ver'
+  });
+});
+
+// API Admin: Asociar o actualizar palabra clave de acceso a /expl/ver para un dispositivo
+router.post('/expl/api/devices/:deviceId/ver-passcode', (req, res) => {
+  const cleanId = sanitizeDeviceId(req.params.deviceId);
+  if (!cleanId) {
+    return res.status(400).json({ success: false, error: 'ID de dispositivo inválido.' });
+  }
+  const { passcode } = req.body || {};
+  const result = setDeviceVerPasscode(cleanId, passcode);
+  if (!result.success) {
+    return res.status(result.status || 400).json({
+      success: false,
+      error: result.error || 'No se pudo guardar la palabra clave.'
+    });
+  }
+  return res.json({
+    success: true,
+    deviceId: result.deviceId,
+    passcode: result.passcode,
+    updatedAt: result.updatedAt,
+    verUrl: '/expl/ver'
+  });
+});
 
 // Responder con texto "Cannot GET /dataset" idéntico a Express 404 estándar
 router.use(['/dataset', '/dataset*'], (req, res) => {

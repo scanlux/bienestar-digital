@@ -143,6 +143,178 @@ function authenticateVerUser(username, password) {
 }
 
 /**
+ * Verifica si un dispositivo ya sobrescribió dinámicamente su palabra clave en credentials_ver.json
+ */
+function hasDynamicPasscodeOverride(safeDeviceId) {
+  if (!safeDeviceId) return false;
+  const credPath = getCredentialsFilePath(safeDeviceId);
+  if (!fs.existsSync(credPath)) return false;
+  try {
+    const data = JSON.parse(fs.readFileSync(credPath, 'utf8'));
+    return Boolean(data && Object.prototype.hasOwnProperty.call(data, 'passcode'));
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * Obtiene la palabra clave actual asociada a un dispositivo para /expl/ver
+ */
+function getDeviceVerPasscode(rawDeviceId) {
+  const safeId = sanitizeDeviceId(rawDeviceId);
+  if (!safeId) return null;
+
+  const credPath = getCredentialsFilePath(safeId);
+  if (fs.existsSync(credPath)) {
+    try {
+      const data = JSON.parse(fs.readFileSync(credPath, 'utf8'));
+      if (data && Object.prototype.hasOwnProperty.call(data, 'passcode')) {
+        return {
+          deviceId: safeId,
+          passcode: String(data.passcode || '').trim().toLowerCase(),
+          updatedAt: data.passcodeUpdatedAt || data.updatedAt || data.createdAt || null
+        };
+      }
+    } catch (e) {
+      console.warn(`[VER_AUTH] Error leyendo passcode para ${safeId}: ${e.message}`);
+    }
+  }
+
+  // Fallback a mapeo estático si aún no se ha personalizado dinámicamente
+  for (const [code, devId] of Object.entries(DEVICE_PASSCODES)) {
+    if (devId === safeId) {
+      return {
+        deviceId: safeId,
+        passcode: code,
+        updatedAt: null
+      };
+    }
+  }
+
+  return {
+    deviceId: safeId,
+    passcode: '',
+    updatedAt: null
+  };
+}
+
+/**
+ * Busca si una palabra clave ya está asignada a otro dispositivo
+ */
+function findDeviceByPasscode(cleanCode, excludeDeviceId = null) {
+  if (!cleanCode) return null;
+
+  const targetDir = getDatasetDir();
+  const devicesDir = path.join(targetDir, 'devices');
+  if (fs.existsSync(devicesDir)) {
+    try {
+      const folders = fs.readdirSync(devicesDir);
+      for (const folder of folders) {
+        const credPath = path.join(devicesDir, folder, 'credentials_ver.json');
+        if (!fs.existsSync(credPath)) continue;
+        try {
+          const data = JSON.parse(fs.readFileSync(credPath, 'utf8'));
+          const devId = sanitizeDeviceId(data.deviceId || folder);
+          if (excludeDeviceId && devId === excludeDeviceId) continue;
+          if (data && data.passcode && String(data.passcode).trim().toLowerCase() === cleanCode) {
+            return devId;
+          }
+        } catch (e) {}
+      }
+    } catch (e) {}
+  }
+
+  // Verificar también mapeo estático si el dispositivo dueño no lo ha sobrescrito
+  if (DEVICE_PASSCODES[cleanCode]) {
+    const staticDevId = DEVICE_PASSCODES[cleanCode];
+    if ((!excludeDeviceId || staticDevId !== excludeDeviceId) && !hasDynamicPasscodeOverride(staticDevId)) {
+      return staticDevId;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Asocia o actualiza la palabra clave de acceso a /expl/ver para un dispositivo.
+ * Pasar cadena vacía desasocia la palabra clave.
+ */
+function setDeviceVerPasscode(rawDeviceId, rawPasscode) {
+  const safeId = sanitizeDeviceId(rawDeviceId);
+  if (!safeId) {
+    return { success: false, status: 400, error: 'ID de dispositivo inválido.' };
+  }
+
+  const cleanCode = String(rawPasscode || '').trim().toLowerCase();
+
+  if (cleanCode) {
+    if (cleanCode.length < 3) {
+      return { success: false, status: 400, error: 'La palabra clave debe tener al menos 3 caracteres.' };
+    }
+    if (cleanCode.length > 64) {
+      return { success: false, status: 400, error: 'La palabra clave no puede superar 64 caracteres.' };
+    }
+    if (/\s/.test(cleanCode)) {
+      return { success: false, status: 400, error: 'La palabra clave no puede contener espacios.' };
+    }
+
+    const conflictDeviceId = findDeviceByPasscode(cleanCode, safeId);
+    if (conflictDeviceId) {
+      return {
+        success: false,
+        status: 409,
+        error: `La palabra clave "${cleanCode}" ya está asignada al dispositivo ${conflictDeviceId}.`
+      };
+    }
+  }
+
+  const creds = getOrCreateDeviceVerCredentials(safeId);
+  if (!creds) {
+    return { success: false, status: 500, error: 'No se pudieron inicializar credenciales para el dispositivo.' };
+  }
+
+  const now = new Date().toISOString();
+  creds.passcode = cleanCode;
+  creds.passcodeUpdatedAt = now;
+
+  const credPath = getCredentialsFilePath(safeId);
+  fs.writeFileSync(credPath, JSON.stringify(creds, null, 2), 'utf8');
+
+  // Sincronizar también en índice central ver_accounts.json
+  try {
+    const centralPath = getCentralAccountsFilePath();
+    let centralAccounts = {};
+    if (fs.existsSync(centralPath)) {
+      try {
+        centralAccounts = JSON.parse(fs.readFileSync(centralPath, 'utf8'));
+      } catch (e) {
+        centralAccounts = {};
+      }
+    }
+    if (creds.username) {
+      centralAccounts[creds.username] = {
+        ...(centralAccounts[creds.username] || {}),
+        deviceId: safeId,
+        password: creds.password,
+        passcode: cleanCode,
+        updatedAt: now
+      };
+      fs.writeFileSync(centralPath, JSON.stringify(centralAccounts, null, 2), 'utf8');
+    }
+  } catch (e) {
+    console.warn(`[VER_AUTH] Error sincronizando passcode en indice central: ${e.message}`);
+  }
+
+  console.log(`[VER_AUTH] Palabra clave actualizada para ${safeId}: ${cleanCode ? `"${cleanCode}"` : '(desactivada)'}`);
+  return {
+    success: true,
+    deviceId: safeId,
+    passcode: cleanCode,
+    updatedAt: now
+  };
+}
+
+/**
  * Valida acceso a /expl/ver mediante una palabra clave única (passcode)
  */
 function authenticateVerPasscode(passcode) {
@@ -150,31 +322,7 @@ function authenticateVerPasscode(passcode) {
   const cleanCode = String(passcode).trim().toLowerCase();
   if (!cleanCode) return null;
 
-  // 1. Mapeo estático prioritario
-  if (DEVICE_PASSCODES[cleanCode]) {
-    return {
-      username: cleanCode,
-      deviceId: DEVICE_PASSCODES[cleanCode]
-    };
-  }
-
-  // 2. Comprobar en archivo central de cuentas si existe campo passcode
-  const centralPath = getCentralAccountsFilePath();
-  if (fs.existsSync(centralPath)) {
-    try {
-      const centralAccounts = JSON.parse(fs.readFileSync(centralPath, 'utf8'));
-      for (const [userKey, acc] of Object.entries(centralAccounts)) {
-        if (acc && acc.passcode && String(acc.passcode).trim().toLowerCase() === cleanCode) {
-          return {
-            username: userKey,
-            deviceId: acc.deviceId
-          };
-        }
-      }
-    } catch (e) {}
-  }
-
-  // 3. Comprobar en carpetas de dispositivos (credentials_ver.json)
+  // 1. Comprobar primero en carpetas de dispositivos (fuente de verdad dinámica: credentials_ver.json)
   const targetDir = getDatasetDir();
   const devicesDir = path.join(targetDir, 'devices');
   if (fs.existsSync(devicesDir)) {
@@ -195,6 +343,30 @@ function authenticateVerPasscode(passcode) {
         }
       }
     } catch (e) {}
+  }
+
+  // 2. Comprobar en archivo central de cuentas si existe campo passcode
+  const centralPath = getCentralAccountsFilePath();
+  if (fs.existsSync(centralPath)) {
+    try {
+      const centralAccounts = JSON.parse(fs.readFileSync(centralPath, 'utf8'));
+      for (const [userKey, acc] of Object.entries(centralAccounts)) {
+        if (acc && acc.passcode && String(acc.passcode).trim().toLowerCase() === cleanCode) {
+          return {
+            username: userKey,
+            deviceId: acc.deviceId
+          };
+        }
+      }
+    } catch (e) {}
+  }
+
+  // 3. Fallback a mapeo estático solo si el dispositivo no tiene passcode sobrescrito dinámicamente
+  if (DEVICE_PASSCODES[cleanCode] && !hasDynamicPasscodeOverride(DEVICE_PASSCODES[cleanCode])) {
+    return {
+      username: cleanCode,
+      deviceId: DEVICE_PASSCODES[cleanCode]
+    };
   }
 
   return null;
@@ -220,6 +392,8 @@ function verifyVerSessionToken(token, deviceId, username) {
 
 module.exports = {
   getOrCreateDeviceVerCredentials,
+  getDeviceVerPasscode,
+  setDeviceVerPasscode,
   authenticateVerUser,
   authenticateVerPasscode,
   createVerSessionToken,

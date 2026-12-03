@@ -29,6 +29,7 @@ ${styles}
 </head>
 <body>
   <div class="navbar-fixed">
+    <button type="button" id="btnManageVerUser" class="btn-ver-user" onclick="openVerUserModal()" title="Gestionar usuario y palabra clave de acceso en /expl/ver" style="display:none;">Usuario</button>
     <a href="/expl/logout" id="presenceLogoutBtn" class="btn-status-logout offline" title="Estado del Dispositivo (Clic para Salir)"><span class="status-dot"></span><span id="presenceStatusText">Offline</span></a>
     <button type="button" id="btnConnectionHistory" class="btn-conn-history" onclick="openConnectionHistoryModal()" title="Ver historial de conexiones y desconexiones" style="display:none;">Historial</button>
     <button type="button" id="btnPresenceAlerts" class="btn-conn-history" onclick="togglePresenceAlerts()" title="Activar/desactivar alertas de sonido y notificacion" style="display:none;">Alertas: OFF</button>
@@ -108,6 +109,66 @@ ${styles}
       </div>
       <div class="modal-body" id="connectionHistoryList" style="max-height:65vh; overflow-y:auto;">
         <div style="color:#9ca3af; font-size:0.88rem; text-align:center; padding:18px;">Sin registros de conexion recientes.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="verUserModal" onclick="if(event.target === this) closeVerUserModal()">
+    <div class="modal-card" style="max-width:520px; width:92%;">
+      <div class="modal-header">
+        <div class="bottom-sheet-handle"></div>
+        <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+          <div class="modal-title">Gestionar Usuario Web Media</div>
+          <button type="button" class="modal-close" onclick="closeVerUserModal()">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" style="padding:20px; display:flex; flex-direction:column; gap:16px;">
+        <div style="background:#0b0f19; border:1px solid #1f2937; border-radius:10px; padding:12px 14px;">
+          <div style="font-size:0.75rem; color:#9ca3af; text-transform:uppercase; font-weight:700; letter-spacing:0.04em;">Dispositivo</div>
+          <div id="verUserDeviceId" style="font-family:monospace; font-size:0.88rem; color:#e5e7eb; margin-top:4px; word-break:break-all;">-</div>
+        </div>
+
+        <div style="background:#0b0f19; border:1px solid #1f2937; border-radius:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div>
+            <div style="font-size:0.75rem; color:#9ca3af; text-transform:uppercase; font-weight:700; letter-spacing:0.04em;">Portal Web Media</div>
+            <div style="font-size:0.84rem; color:#38bdf8; margin-top:2px; font-family:monospace;">/expl/ver</div>
+          </div>
+          <a href="/expl/ver" target="_blank" class="btn btn-secondary" style="font-size:0.78rem; padding:6px 12px;">Abrir /expl/ver</a>
+        </div>
+
+        <div>
+          <label for="verPasscodeInput" style="display:block; font-size:0.82rem; font-weight:700; color:#d1d5db; margin-bottom:6px;">
+            Palabra clave de acceso (unica por dispositivo)
+          </label>
+          <div style="display:flex; gap:8px;">
+            <input
+              type="text"
+              id="verPasscodeInput"
+              class="search-input"
+              placeholder="Ej: gardeliano"
+              autocomplete="off"
+              spellcheck="false"
+              style="min-width:0; flex:1; font-family:monospace;"
+              onkeydown="if(event.key==='Enter'){ event.preventDefault(); saveVerPasscode(); }"
+            />
+            <button type="button" id="btnCopyVerPasscode" class="btn btn-secondary" onclick="copyVerPasscode()" style="padding:8px 12px; font-size:0.82rem;">Copiar</button>
+          </div>
+          <div style="font-size:0.76rem; color:#9ca3af; margin-top:6px;">
+            Al ingresar esta palabra clave en <strong>/expl/ver</strong> se mostrara unicamente el contenido de este dispositivo. Sin espacios, minimo 3 caracteres.
+          </div>
+        </div>
+
+        <div id="verUserFeedback" style="display:none; padding:10px 12px; border-radius:8px; font-size:0.83rem; font-weight:600;"></div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; border-top:1px solid #1f2937; padding-top:14px;">
+          <button type="button" id="btnClearVerPasscode" class="btn btn-secondary" onclick="clearVerPasscode()" style="font-size:0.82rem; color:#f87171; border-color:rgba(239,68,68,0.35);">
+            Quitar acceso
+          </button>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-secondary" onclick="closeVerUserModal()" style="font-size:0.82rem;">Cancelar</button>
+            <button type="button" id="btnSaveVerPasscode" class="btn" onclick="saveVerPasscode()" style="font-size:0.82rem; background:#9333ea;">Guardar</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
