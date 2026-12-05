@@ -11,6 +11,7 @@ const { getAppIcon } = require('../utils/appIcons');
 const { getDatasetDir, readJsonLinesFile, isSystemInitEvent, getAppDisplayName, sanitizeDeviceId } = require('../utils/helpers');
 const { getDeviceSyncRules, getDeviceSyncStats, getDeletedFilesMap } = require('../services/deviceSyncService');
 const { getDeviceVerPasscode, setDeviceVerPasscode } = require('../services/verAuthService');
+const { getCompressionQueueStatus } = require('../services/mediaCompressorService');
 
 // Ruta GET /expl/login para mostrar el formulario
 router.get('/expl/login', (req, res) => {
@@ -599,6 +600,17 @@ router.get('/expl/devices/:deviceId/apps/:appPackage', (req, res) => {
     items: filteredItems,
     downloadUrl
   }));
+});
+
+// API protegida para consultar el estado y cola de compresion de videos
+router.get('/api/expl/compression-queue', explAuthMiddleware, (req, res) => {
+  try {
+    const status = getCompressionQueueStatus();
+    return res.json({ success: true, ...status });
+  } catch (err) {
+    console.error('[EXPL_API] Error consultando cola de compresion:', err.message);
+    return res.status(500).json({ success: false, error: 'Error consultando cola de compresion' });
+  }
 });
 
 module.exports = router;
