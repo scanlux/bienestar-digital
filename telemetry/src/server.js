@@ -23,7 +23,6 @@ const deviceSyncRouter = require('./routes/deviceSync');
 const chunkedUploadRouter = require('./routes/chunkedUpload');
 const explorerRouter = require('./routes/explorer');
 const verRouter = require('./routes/verRoutes');
-const { cleanupOrphanTempFiles, scanAndEnqueueExistingVideos } = require('./services/mediaCompressorService');
 
 // Initialize required uploads directories
 ensureUploadDirs();
@@ -94,11 +93,6 @@ const startServer = async () => {
   // Start HTTP Listening
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`[SUCCESS] Telemetry server listening on 0.0.0.0:${PORT}`);
-    // Limpiar temporales huerfanos y programar escaneo de cola de compresion de videos
-    cleanupOrphanTempFiles();
-    setTimeout(() => {
-      scanAndEnqueueExistingVideos();
-    }, 10000);
   });
 };
 
