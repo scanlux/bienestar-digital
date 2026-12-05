@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { getDatasetDir, sanitizeDeviceId } = require('../utils/helpers');
 const { syncMulter } = require('../middleware/upload');
 const { getDeviceSyncRules, saveDeviceSyncRules } = require('../services/deviceSyncService');
+const { enqueueVideoCompression } = require('../services/mediaCompressorService');
 
 // Candado en memoria para evitar ensamblajes concurrentes del mismo uploadId
 const assemblingSessions = new Set();
@@ -349,6 +350,13 @@ router.post('/api/telemetry/upload-chunk', syncMulter.single('chunk'), async (re
       }
       map[session.filePath] = session.filename;
       fs.writeFileSync(downloadsMapPath, JSON.stringify(map, null, 2), 'utf8');
+
+      // Encolar compresion en segundo plano (1 nucleo, baja RAM, sin bloquear respuesta)
+      try {
+        enqueueVideoCompression(session.deviceId, finalPath, session.filename);
+      } catch (compErr) {
+        console.warn('[CHUNK_UPLOAD] Error encolando compresion:', compErr.message);
+      }
 
       // Actualizar cache de estado de carriles para que la tarjeta web se limpie tras completar
       const deviceSyncStates = req.app && req.app.get('deviceSyncStates');

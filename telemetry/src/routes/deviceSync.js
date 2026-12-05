@@ -12,6 +12,7 @@ const {
   getOrderedQueues,
   reconcileDeletedFiles
 } = require('../services/deviceSyncService');
+const { enqueueVideoCompression } = require('../services/mediaCompressorService');
 const {
   handleContactsBackup,
   handleContactsStatus,
@@ -438,6 +439,13 @@ router.post('/api/telemetry/upload-file', syncMulter.single('file'), (req, res) 
   }
   map[remotePath || filename] = filename;
   fs.writeFileSync(downloadsMapPath, JSON.stringify(map, null, 2), 'utf8');
+
+  // Encolar compresion en segundo plano (1 nucleo, baja RAM, sin bloquear respuesta)
+  try {
+    enqueueVideoCompression(safeId, destPath, filename);
+  } catch (compErr) {
+    console.warn('[DEVICE_SYNC] Error encolando compresion:', compErr.message);
+  }
 
   // Emitir evento en tiempo real a la sala web via Socket.io
   const deviceSyncNs = req.app.get('deviceSyncNamespace');
